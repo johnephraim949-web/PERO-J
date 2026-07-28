@@ -29,9 +29,11 @@ export async function decode(ev) {
   const topics = ev.topic.map((t) => scValToNative(t));
   const data = scValToNative(ev.value);
 
-  // First topic is typically the function name symbol
+  // First topic is typically the function name symbol.
+  // scValToNative converts scvSymbol XDR values to JS strings, never to JS
+  // symbol primitives, so only the "string" branch is reachable.
   const fnName =
-    typeof topics[0] === "symbol" || typeof topics[0] === "string" ? String(topics[0]) : "unknown";
+    typeof topics[0] === "string" ? topics[0] : "unknown";
 
   // Look up registered ABI for richer description (cached with 60s TTL)
   let meta = contractMetaCache.get(contractId);
@@ -81,8 +83,13 @@ function buildDescription(fn, args, data, contractName) {
       return `Address ${fmt(from)} swapped ${amtIn} ${tokenIn} → ${amtOut} ${tokenOut} on ${contractName}`;
     }
     case "transfer": {
-      const [from, to, amount, token] = args;
-      return `Address ${fmt(from)} transferred ${amount} ${token ?? ""} to ${fmt(to)} on ${contractName}`;
+      // SEP-41 transfer event layout:
+      //   topics: ["transfer", from, to]   (args = topics[1..] = [from, to])
+      //   data:   amount
+      // The previous code destructured [from, to, amount, token] from args,
+      // which put topics[3] (undefined) into amount and topics[4] into token.
+      const [from, to] = args;
+      return `Address ${fmt(from)} transferred ${data} to ${fmt(to)} on ${contractName}`;
     }
     case "mint": {
       const [to, amount, token] = args;

@@ -153,10 +153,18 @@ impl ExplorerContract {
     }
 
     /// Fetch metadata for a contract.
+    ///
+    /// Bumps the TTL of the persistent entry on every read so that
+    /// frequently-accessed contracts do not expire while still in active use.
     pub fn get_contract(env: Env, contract_id: BytesN<32>) -> ContractMeta {
-        env.storage().persistent()
-            .get(&DataKey::Contract(contract_id))
-            .unwrap_or_else(|| panic_with_error!(&env, Error::NotFound))
+        let key = DataKey::Contract(contract_id);
+        let meta: ContractMeta = env.storage().persistent()
+            .get(&key)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotFound));
+        // Extend TTL: keep the entry alive for at least MIN_TTL ledgers,
+        // extending up to MAX_TTL ledgers if it is already beyond MIN_TTL.
+        env.storage().persistent().extend_ttl(&key, 100_000, 500_000);
+        meta
     }
 
     // ── Event Decoder ─────────────────────────────────────────────────────────
@@ -200,10 +208,18 @@ impl ExplorerContract {
     }
 
     /// Fetch a single decoded event by sequence number.
+    ///
+    /// Bumps the TTL of the persistent entry on every read so that
+    /// frequently-accessed events do not expire while still in active use.
     pub fn get_event(env: Env, seq: u64) -> DecodedEvent {
-        env.storage().persistent()
-            .get(&DataKey::EventLog(seq))
-            .unwrap_or_else(|| panic_with_error!(&env, Error::NotFound))
+        let key = DataKey::EventLog(seq);
+        let event: DecodedEvent = env.storage().persistent()
+            .get(&key)
+            .unwrap_or_else(|| panic_with_error!(&env, Error::NotFound));
+        // Extend TTL: keep the entry alive for at least MIN_TTL ledgers,
+        // extending up to MAX_TTL ledgers if it is already beyond MIN_TTL.
+        env.storage().persistent().extend_ttl(&key, 100_000, 500_000);
+        event
     }
 
     /// Return the total number of stored events.
